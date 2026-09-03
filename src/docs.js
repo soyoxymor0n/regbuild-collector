@@ -33,6 +33,12 @@ export const DOC_FILES = {
   // and a smarter reader would be a schema nobody asked for yet.
   'architecture-interfaces.json': 'architecture-interface',
   'architecture-segregation.json': 'architecture-segregation',
+  // MDR Annex I. Which GSPR clause a piece of software satisfies is a
+  // regulatory judgement about a device, and nothing in a git history or a
+  // lockfile states one - so the GSPR checklist reads its applicability and its
+  // answers from here, and derives only the evidence. An entry's `id` IS the
+  // clause number ("17", or "17.2" for a sub-clause).
+  'gspr.json': 'gspr',
 };
 
 /** Where the customer's structured files live, relative to the checkout root. */

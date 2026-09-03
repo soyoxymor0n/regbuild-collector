@@ -47,10 +47,11 @@ path, a comment, or a snippet of your source.
 
 ## Docs-as-code
 
-Four files, all optional, all read verbatim into the bundle. They exist because
+Five files, all optional, all read verbatim into the bundle. They exist because
 half of a technical file has no system of record: requirements usually live in
-a tracker, but risk controls, interfaces and safety segregation usually live in
-a Word document, which is to say nowhere a machine can read.
+a tracker, but risk controls, interfaces, safety segregation and the GSPR
+mapping usually live in a Word document, which is to say nowhere a machine can
+read.
 
 | File | What it declares |
 |---|---|
@@ -58,6 +59,7 @@ a Word document, which is to say nowhere a machine can read.
 | `.regbuild/risk-controls.json` | Risk controls |
 | `.regbuild/architecture-interfaces.json` | Interfaces between components — `id`, `from`, `to`, `description` |
 | `.regbuild/architecture-segregation.json` | Segregation and software safety class — `id`, `component`, `class`, `rationale` |
+| `.regbuild/gspr.json` | MDR Annex I mapping — `id` is the clause number, plus `applicable`, `justification`, `satisfiedBy`, `standards` |
 
 Every entry needs a string `id`; the remaining keys are yours and are carried
 through untouched. An entry without an id is counted and reported, never
@@ -69,6 +71,49 @@ but neither states how your components talk to each other or which of them can
 harm a patient — those are decisions, and IEC 62304 5.3 asks for them in
 writing. Until you declare them, the architecture record reports both as gaps
 by name rather than pretending they are absent because nothing exists.
+
+`.regbuild/gspr.json` is the same kind of answer, for the same kind of question.
+Nothing in your history or your lockfiles states which General Safety and
+Performance Requirement your software satisfies — that is a regulatory
+judgement about your device. So you declare applicability and the answer, and
+RegBuild derives only the evidence, by resolving what you cite against the
+ratified trace graph:
+
+```json
+[
+  {
+    "id": "17",
+    "applicable": true,
+    "satisfiedBy": ["REQ-14", "RC-3"],
+    "standards": ["IEC 62304:2006+A1:2015"]
+  },
+  {
+    "id": "19",
+    "applicable": false,
+    "justification": "Not an active implantable device; no implantable component exists."
+  }
+]
+```
+
+- `id` is the Annex I clause number. Sub-clauses (`17.2`) are accepted; they are
+  noted as outside the clause list RegBuild carries, and they answer for their
+  parent clause.
+- `applicable` must be a real boolean. `"yes"`, `"N/A"` or a missing field is
+  reported and nothing is claimed about the clause — there is no safe direction
+  to guess in.
+- **An exclusion needs a `justification` the same way an inclusion needs
+  evidence.** `applicable: false` on its own is a printed gap.
+- `satisfiedBy` lists requirement and risk-control ids. An id nothing in the
+  graph declares or references is reported by name rather than dropped, and a
+  citation whose target has no ratified link implementing, verifying or
+  realising it is reported as a citation with no evidence behind it.
+- Anything else you put in an entry is carried through untouched.
+
+RegBuild carries the Annex I clause numbers and headings as **reference data you
+map against** — never as a statement that a clause is met, and never as the
+legal text, which you read in the Official Journal. Carrying them is what lets
+the checklist tell you that clause 14 has no answer; a sheet assembled only from
+the clauses you remembered to list would look complete instead.
 
 ## Determinism
 
