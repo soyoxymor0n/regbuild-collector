@@ -25,6 +25,14 @@ import { join } from 'node:path';
 export const DOC_FILES = {
   'requirements.json': 'requirement',
   'risk-controls.json': 'risk-control',
+  // IEC 62304 5.3 asks for interfaces and segregation, and neither is
+  // derivable from a fact bundle: there is no import graph in one, and no
+  // architectural decision record. The architecture section reports both as
+  // gaps unless the customer declares them, and these are where they do it.
+  // One file per doc type, because the reader maps a file to a single type
+  // and a smarter reader would be a schema nobody asked for yet.
+  'architecture-interfaces.json': 'architecture-interface',
+  'architecture-segregation.json': 'architecture-segregation',
 };
 
 /** Where the customer's structured files live, relative to the checkout root. */

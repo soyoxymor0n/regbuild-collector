@@ -21,7 +21,7 @@ be separable.
 |---|---|
 | Git metadata | Commit shas, authors, dates, subjects, recognised trailers, touched paths |
 | Manifests and lockfiles | Resolved dependencies, versions, integrity hashes, declared licences |
-| Docs-as-code | `.regbuild/requirements.json`, `.regbuild/risk-controls.json`, verbatim |
+| Docs-as-code | The `.regbuild/*.json` files below, verbatim |
 
 Code structure — module names, file paths — is read as **identifiers only**. A
 path is a name, not content.
@@ -44,6 +44,31 @@ every field permitted to cross the boundary, per fact kind — and
 package where crashing is better than continuing, because the realistic failure
 is a reader extended to grab "one more useful thing" that turns out to be a
 path, a comment, or a snippet of your source.
+
+## Docs-as-code
+
+Four files, all optional, all read verbatim into the bundle. They exist because
+half of a technical file has no system of record: requirements usually live in
+a tracker, but risk controls, interfaces and safety segregation usually live in
+a Word document, which is to say nowhere a machine can read.
+
+| File | What it declares |
+|---|---|
+| `.regbuild/requirements.json` | Requirements, and which risk controls each one mitigates |
+| `.regbuild/risk-controls.json` | Risk controls |
+| `.regbuild/architecture-interfaces.json` | Interfaces between components — `id`, `from`, `to`, `description` |
+| `.regbuild/architecture-segregation.json` | Segregation and software safety class — `id`, `component`, `class`, `rationale` |
+
+Every entry needs a string `id`; the remaining keys are yours and are carried
+through untouched. An entry without an id is counted and reported, never
+silently dropped.
+
+The two architecture files are the answer to a question the facts cannot
+answer. A lockfile states what you depend on and a commit states what changed,
+but neither states how your components talk to each other or which of them can
+harm a patient — those are decisions, and IEC 62304 5.3 asks for them in
+writing. Until you declare them, the architecture record reports both as gaps
+by name rather than pretending they are absent because nothing exists.
 
 ## Determinism
 
