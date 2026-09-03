@@ -3,6 +3,7 @@
  * regbuild-collect - read a checkout, write a fact bundle.
  *
  *   regbuild-collect --product <key> --source <key> [--root .] [--out bundle.json]
+ *   regbuild-collect --check [--strict] [--root .] [--max-commits N]
  *
  * Reads git metadata and the manifests the build resolved. Writes identifiers,
  * hashes, versions and counts. Never reads source, never sends anything: this
@@ -11,12 +12,24 @@
  * halves have to be separable (`docs/setup/08-collector-and-fact-bundle.md`
  * section 7).
  *
- * Exit codes: 0 wrote a bundle, 1 could not.
+ * `--check` is a second, unrelated mode: it inspects the checkout's own
+ * declared trace (commit trailers, `.regbuild/*.json`) for inconsistencies
+ * and prints findings. It is purely local - no network, no server - so it
+ * runs in the same pipeline that cannot reach the internet at all.
+ * **`--check` on its own always exits 0.** It only REPORTS. Gating a build on
+ * a trace nobody has ratified yet is how a team switches this off in week
+ * one, so failing the pipeline is an opt-in: pass `--strict` and a non-empty
+ * finding list exits 1. Decide you are ready for that separately from
+ * deciding you want the findings at all.
+ *
+ * Exit codes: without --check, 0 wrote a bundle, 1 could not. With --check,
+ * 0 unless --strict is also given and there is at least one finding.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { assembleBundle, assertNoLeakage, serialiseBundle } from '../src/bundle.js';
+import { collectFindings, exitCode, formatFindings, summarizeFindings } from '../src/check.js';
 import { readDocs } from '../src/docs.js';
 import { readCommits } from '../src/git.js';
 import { readManifests } from '../src/scan.js';
@@ -27,22 +40,14 @@ const flag = (name, fallback = null) => {
   return at !== -1 && argv[at + 1] ? argv[at + 1] : fallback;
 };
 
-const productKey = flag('product');
-const sourceKey = flag('source');
+const check = argv.includes('--check');
+const strict = argv.includes('--strict');
 const root = resolve(flag('root', '.'));
-const out = flag('out');
 // Bounded by default. A decade of history is the expensive pass, and a
 // collector that hangs is a collector that gets removed from the pipeline
 // (docs/setup/08-collector-and-fact-bundle.md section 7). --max-commits 0 asks
 // for all of it, deliberately.
 const maxCommits = flag('max-commits') === '0' ? 0 : Number(flag('max-commits', '1000'));
-
-if (!productKey || !sourceKey) {
-  console.error(
-    'Usage: regbuild-collect --product <key> --source <key> [--root .] [--out bundle.json]',
-  );
-  process.exit(1);
-}
 
 /** Read one value from git, or null. Never throws out of here. */
 function git(args) {
@@ -51,6 +56,38 @@ function git(args) {
   } catch {
     return null;
   }
+}
+
+if (check) {
+  const { findings, notes } = collectFindings({
+    root,
+    exec: (args) => git(args),
+    maxCommits: maxCommits || undefined,
+  });
+  for (const note of notes) console.error(`note: ${note}`);
+  for (const line of formatFindings(findings)) console.log(line);
+  console.error(summarizeFindings(findings));
+  if (strict && findings.length > 0) {
+    console.error('failing because --strict was passed and at least one finding was reported');
+  }
+  process.exit(exitCode(findings, strict));
+}
+
+const productKey = flag('product');
+const sourceKey = flag('source');
+const out = flag('out');
+
+if (!productKey || !sourceKey) {
+  console.error(
+    'Usage: regbuild-collect --product <key> --source <key> [--root .] [--out bundle.json]\n' +
+      '       regbuild-collect --check [--strict] [--root .] [--max-commits N]\n' +
+      '\n' +
+      '--check inspects the trace already declared in this checkout (commit\n' +
+      'trailers, .regbuild/*.json) and prints findings. It is report-only by\n' +
+      'default and always exits 0. Add --strict once your team has ratified\n' +
+      'the trace and wants a broken one to fail the build.',
+  );
+  process.exit(1);
 }
 
 const commit = git(['rev-parse', 'HEAD']);

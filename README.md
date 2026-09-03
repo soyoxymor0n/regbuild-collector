@@ -66,6 +66,39 @@ Recognised: `Implements`, `Verifies`, `Mitigates`, `Refines`. **Only the final
 paragraph counts** — that is git's own rule, and a relation written above a
 blank line is reported as a note rather than silently recorded.
 
+## The CI gate
+
+```bash
+node bin/regbuild-collect.js --check [--root .] [--max-commits N]
+```
+
+Inspects the checkout's own declared trace for inconsistencies: a commit
+trailer naming a requirement `.regbuild/requirements.json` does not declare, a
+requirement's `mitigates` list naming a risk control `.regbuild/risk-controls.json`
+does not declare, a relation written outside the trailer block so git never
+read it as one, a duplicate id inside a docs-as-code file, and a risk control
+nothing declares it realises. Purely local - no network call, no server -
+because that is what makes it usable in a pipeline that cannot reach the
+internet at all.
+
+**Report-only by default, and it stays that way until you opt in.** `--check`
+on its own always exits 0; it prints findings and nothing else changes. Pass
+`--strict` to exit non-zero when at least one finding is reported:
+
+```bash
+node bin/regbuild-collect.js --check --strict
+```
+
+Turn `--strict` on once your team has actually ratified the trace it is
+checking. A gate that fails a build on a trace nobody agreed to yet is a gate
+that gets deleted from the pipeline in week one - so the default reports, and
+enforcing is a decision a team makes, not something this command decides for
+them.
+
+`workflows/regbuild-check.yml` is a copy-paste GitHub Actions workflow that
+runs the report-only form on every pull request. It comments where to add
+`--strict` once you are ready.
+
 ## Licence
 
 Apache-2.0. See `LICENSE`.
