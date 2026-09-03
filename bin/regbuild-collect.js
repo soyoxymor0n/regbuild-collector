@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/**
+ * regbuild-collect - read a checkout, write a fact bundle.
+ *
+ *   regbuild-collect --product <key> --source <key> [--root .] [--out bundle.json]
+ *
+ * Reads git metadata and the manifests the build resolved. Writes identifiers,
+ * hashes, versions and counts. Never reads source, never sends anything: this
+ * command produces a FILE. Uploading it is a separate step on purpose, because
+ * a regulated build agent often cannot reach the internet at all, and the two
+ * halves have to be separable (`docs/setup/08-collector-and-fact-bundle.md`
+ * section 7).
+ *
+ * Exit codes: 0 wrote a bundle, 1 could not.
+ */
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { assembleBundle, assertNoLeakage, serialiseBundle } from '../src/bundle.js';
+import { readDocs } from '../src/docs.js';
+import { readCommits } from '../src/git.js';
+import { readManifests } from '../src/scan.js';
+
+const argv = process.argv.slice(2);
+const flag = (name, fallback = null) => {
+  const at = argv.indexOf(`--${name}`);
+  return at !== -1 && argv[at + 1] ? argv[at + 1] : fallback;
+};
+
+const productKey = flag('product');
+const sourceKey = flag('source');
+const root = resolve(flag('root', '.'));
+const out = flag('out');
+// Bounded by default. A decade of history is the expensive pass, and a
+// collector that hangs is a collector that gets removed from the pipeline
+// (docs/setup/08-collector-and-fact-bundle.md section 7). --max-commits 0 asks
+// for all of it, deliberately.
+const maxCommits = flag('max-commits') === '0' ? 0 : Number(flag('max-commits', '1000'));
+
+if (!productKey || !sourceKey) {
+  console.error(
+    'Usage: regbuild-collect --product <key> --source <key> [--root .] [--out bundle.json]',
+  );
+  process.exit(1);
+}
+
+/** Read one value from git, or null. Never throws out of here. */
+function git(args) {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+const commit = git(['rev-parse', 'HEAD']);
+const ref = git(['rev-parse', '--symbolic-full-name', 'HEAD']);
+if (!commit) {
+  console.error(
+    `Not a git checkout, or git is unavailable: ${root}\n` +
+      'A bundle without a commit cannot be attached to anything, so none is written.',
+  );
+  process.exit(1);
+}
+
+const manifests = readManifests(root);
+// Trailers are the DECLARED half of the trace graph: a commit saying
+// "Implements: REQ-014" is the engineering system stating a link, which needs
+// no ratification. Paths come too, because "which code implements this" cannot
+// be answered from a sha alone - and a path is a name, not content.
+const commits = readCommits((args) => git(args), {
+  maxCommits: maxCommits || undefined,
+  withPaths: true,
+});
+// What has no system of record: risk controls, GSPR mappings, intended purpose.
+const docs = readDocs(root);
+
+const facts = [...manifests.facts, ...commits.facts, ...docs.facts];
+const notes = [...manifests.notes, ...commits.notes, ...docs.notes];
+assertNoLeakage(facts);
+
+const bundle = assembleBundle({
+  productKey,
+  sourceKey,
+  commit,
+  ref: ref ?? 'HEAD',
+  // The one field that legitimately differs between two runs of the same
+  // checkout, and it is declared here once rather than read wherever a date is
+  // printed - the same rule the compiler follows.
+  capturedAt: new Date().toISOString(),
+  facts,
+});
+
+const serialised = serialiseBundle(bundle);
+if (out) writeFileSync(resolve(out), serialised);
+else process.stdout.write(serialised);
+
+for (const note of notes) console.error(`note: ${note}`);
+const per = Object.entries(bundle.counts)
+  .map(([kind, n]) => `${n} ${kind}`)
+  .join(', ');
+console.error(
+  `collected ${facts.length} facts (${per}) from ${root} at ${commit.slice(0, 8)}` +
+    (out ? ` -> ${out}` : ''),
+);

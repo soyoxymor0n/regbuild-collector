@@ -1,0 +1,22 @@
+{
+  "name": "@regops/regbuild-collector",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Reads a checkout and emits a RegBuild fact bundle. No source code leaves your network: identifiers, hashes, versions, links, counts and timestamps only. Zero dependencies, no build step - what ships is what you read.",
+  "license": "Apache-2.0",
+  "bin": {
+    "regbuild-collect": "./bin/regbuild-collect.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/soyoxymor0n/regbuild-collector.git"
+  }
+}
