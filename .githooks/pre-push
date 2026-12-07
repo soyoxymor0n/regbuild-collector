@@ -1,0 +1,27 @@
+#!/bin/sh
+# pre-push
+# >>> issue-discipline (managed by blueprint tools/add-issue-discipline.mjs) >>>
+# Refuse a push to beta/main that carries a feat:/fix: commit with no #<issue>.
+# Escape (loud, on purpose): COMMIT_MSG_SKIP=1 git push ...
+_id_in=$(mktemp 2>/dev/null || echo ".git/issue-discipline-stdin.$$")
+cat > "$_id_in"
+if [ "$COMMIT_MSG_SKIP" = "1" ]; then
+	echo "pre-push: !!! COMMIT_MSG_SKIP=1 - SKIPPING the issue-reference check on this push. !!!" >&2
+	echo "pre-push: !!! feat:/fix: commits without #<issue> will land on beta/main untracked. !!!" >&2
+elif [ -f tools/check-commit-issue-refs.mjs ]; then
+	if ! node tools/check-commit-issue-refs.mjs --pre-push < "$_id_in"; then
+		echo "" >&2
+		echo "pre-push: push refused - a feat:/fix: commit has no issue reference (#<number>)." >&2
+		echo "  Reword it to cite its issue (gh issue create if none fits)." >&2
+		echo "  Not applicable this once: COMMIT_MSG_SKIP=1 git push ..." >&2
+		rm -f "$_id_in"
+		exit 1
+	fi
+fi
+# Label moves (on-alpha/on-beta/released) run here, not in CI: detached, waits for the push to land, never blocks it.
+# PRE_PUSH_TRUNK_CHECKED (set by the branch-model block, empty without it): alpha pushes it showed above as beta (#1470).
+[ -f tools/issue-status.mjs ] && { PRE_PUSH_TRUNK_CHECKED="$PRE_PUSH_TRUNK_CHECKED" node tools/issue-status.mjs --from-pre-push < "$_id_in" >/dev/null 2>&1 || true; }
+exec < "$_id_in"
+rm -f "$_id_in" 2>/dev/null
+unset _id_in
+# <<< issue-discipline <<<
